@@ -50,9 +50,15 @@ pub struct Deb {
 impl Deb {
     /// Validate required fields are present.
     pub fn validate(&self) -> ComponentResult<()> {
-        if self.package.is_empty() { return Err(ComponentError::MissingField("Package")); }
-        if self.version.is_empty() { return Err(ComponentError::MissingField("Version")); }
-        if self.filename.is_empty() { return Err(ComponentError::MissingField("Filename")); }
+        if self.package.is_empty() {
+            return Err(ComponentError::MissingField("Package"));
+        }
+        if self.version.is_empty() {
+            return Err(ComponentError::MissingField("Version"));
+        }
+        if self.filename.is_empty() {
+            return Err(ComponentError::MissingField("Filename"));
+        }
         Ok(())
     }
 
@@ -76,7 +82,21 @@ impl Deb {
         push("Size", &self.size.to_string());
         push("SHA256", &self.sha256);
         push("Section", &self.section);
-        push("Description", &self.description);
+        // Description is multiline in deb822: first line after the key,
+        // remaining lines as space-indented continuations.
+        if !self.description.is_empty() {
+            let mut lines = self.description.lines();
+            if let Some(first) = lines.next() {
+                s.push_str("Description: ");
+                s.push_str(first);
+                s.push('\n');
+            }
+            for line in lines {
+                s.push(' ');
+                s.push_str(line);
+                s.push('\n');
+            }
+        }
         s
     }
 }
@@ -102,7 +122,9 @@ impl PackagesIndex {
 
     /// Add many records.
     pub fn add_all<I: IntoIterator<Item = Deb>>(&mut self, debs: I) -> ComponentResult<()> {
-        for d in debs { self.add(d)?; }
+        for d in debs {
+            self.add(d)?;
+        }
         Ok(())
     }
 
@@ -110,11 +132,15 @@ impl PackagesIndex {
     pub fn render(&self) -> String {
         let mut sorted: Vec<&Deb> = self.debs.iter().collect();
         sorted.sort_by(|a, b| {
-            a.package.cmp(&b.package).then_with(|| a.version.cmp(&b.version))
+            a.package
+                .cmp(&b.package)
+                .then_with(|| a.version.cmp(&b.version))
         });
         let mut out = String::new();
         for (i, d) in sorted.iter().enumerate() {
-            if i > 0 { out.push('\n'); }
+            if i > 0 {
+                out.push('\n');
+            }
             out.push_str(&d.stanza());
         }
         out
@@ -158,7 +184,10 @@ impl Release {
         let mut s = String::new();
         let mut push = |k: &str, v: &str| {
             if !v.is_empty() {
-                s.push_str(k); s.push_str(": "); s.push_str(v); s.push('\n');
+                s.push_str(k);
+                s.push_str(": ");
+                s.push_str(v);
+                s.push('\n');
             }
         };
         push("Origin", &self.origin);
@@ -168,19 +197,28 @@ impl Release {
         push("Date", &self.date);
         if !self.architectures.is_empty() {
             s.push_str("Architectures:");
-            for a in &self.architectures { s.push(' '); s.push_str(a); }
+            for a in &self.architectures {
+                s.push(' ');
+                s.push_str(a);
+            }
             s.push('\n');
         }
         if !self.components.is_empty() {
             s.push_str("Components:");
-            for c in &self.components { s.push(' '); s.push_str(c); }
+            for c in &self.components {
+                s.push(' ');
+                s.push_str(c);
+            }
             s.push('\n');
         }
         if !self.checksums.is_empty() {
             // Group checksums by algorithm.
             let mut by_algo: BTreeMap<String, Vec<(&String, &String, u64)>> = BTreeMap::new();
             for (fname, (algo, hex, size)) in &self.checksums {
-                by_algo.entry(algo.clone()).or_default().push((fname, hex, *size));
+                by_algo
+                    .entry(algo.clone())
+                    .or_default()
+                    .push((fname, hex, *size));
             }
             for (algo, entries) in by_algo {
                 s.push_str(&format!("{}:\n", algo.to_uppercase()));
@@ -205,11 +243,15 @@ mod tests {
 
     fn deb(name: &str, ver: &str) -> Deb {
         Deb {
-            package: name.into(), version: ver.into(),
-            architecture: "amd64".into(), maintainer: "A <a@b.c>".into(),
-            description: format!("{} package", name), installed_size: 100,
+            package: name.into(),
+            version: ver.into(),
+            architecture: "amd64".into(),
+            maintainer: "A <a@b.c>".into(),
+            description: format!("{} package", name),
+            installed_size: 100,
             filename: format!("pool/main/{}/{}-{}.deb", &name[..1], name, ver),
-            sha256: "ab".repeat(32), size: 12345,
+            sha256: "ab".repeat(32),
+            size: 12345,
             section: "utils".into(),
         }
     }
@@ -231,9 +273,11 @@ mod tests {
         idx.add(deb("apt", "2.0")).unwrap();
         idx.add(deb("apt", "2.1")).unwrap();
         let out = idx.render();
-        let pkgs: Vec<&str> = out.lines()
+        let pkgs: Vec<&str> = out
+            .lines()
             .filter(|l| l.starts_with("Package:"))
-            .map(|l| l[9..].trim()).collect();
+            .map(|l| l[9..].trim())
+            .collect();
         assert_eq!(pkgs, vec!["apt", "apt", "zlib"]);
     }
 
@@ -246,13 +290,18 @@ mod tests {
 
     #[test]
     fn release_renders_fields() {
-        let mut r = Release::default();
-        r.origin = "SigmaOS".into();
-        r.label = "SigmaOS 1.0".into();
-        r.suite = "stable".into();
-        r.architectures = vec!["amd64".into(), "arm64".into()];
-        r.components = vec!["main".into()];
-        r.checksums.insert("Packages.gz".into(), ("sha256".into(), "cd".repeat(32), 999));
+        let mut r = Release {
+            origin: "SigmaOS".into(),
+            label: "SigmaOS 1.0".into(),
+            suite: "stable".into(),
+            architectures: vec!["amd64".into(), "arm64".into()],
+            components: vec!["main".into()],
+            ..Default::default()
+        };
+        r.checksums.insert(
+            "Packages.gz".into(),
+            ("sha256".into(), "cd".repeat(32), 999),
+        );
         let out = r.render();
         assert!(out.contains("Origin: SigmaOS"));
         assert!(out.contains("Architectures: amd64 arm64"));

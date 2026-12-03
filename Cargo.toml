@@ -8,3 +8,6 @@ repository = "https://github.com/AaryanSinghChauhan09/SigmaOS-apt-ftparchive"
 
 [dependencies]
 thiserror = "2"
+sha2 = "0.10"
+hex = "0.4"
+sigmaos_dpkg = { path = "../SigmaOS-dpkg" }

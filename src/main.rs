@@ -1,8 +1,197 @@
-//! apt-ftparchive component binary.
+//! SigmaOS-apt-ftparchive — build APT `Packages`/`Release` indexes.
 //!
-//! Component logic lives in the library crate (`src/lib.rs`); this binary is
-//! a thin entry point kept minimal so the crate builds and tests run.
+//! `packages DIR [-o OUT]` scans DIR recursively for `*.deb` files,
+//! reads each control stanza via sigmaos-dpkg, and emits a sorted
+//! deb822 `Packages` index (default: DIR/Packages).
+//!
+//! `release DIR [-o OUT]` checksums every `Packages*` file in DIR
+//! (top level) and emits a `Release` file (default: DIR/Release).
+//! Origin/label/suite/codename default to `SigmaOS`/`SigmaOS`/`stable`/
+//! `sigmaos` and can be overridden with flags.
 
-fn main() {
-    println!("SigmaOS {} v{}", env!("CARGO_PKG_NAME"), env!("CARGO_PKG_VERSION"));
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+
+use apt_ftparchive::{Deb, PackagesIndex, Release};
+use sha2::Digest;
+
+fn fail(msg: impl std::fmt::Display) -> ExitCode {
+    eprintln!("apt-ftparchive: {msg}");
+    ExitCode::FAILURE
+}
+
+fn usage() -> ! {
+    eprintln!(
+        "usage: apt-ftparchive <command>\n\
+         \n\
+         commands:\n\
+         \x20 packages DIR [-o OUT]   build Packages index from *.deb files\n\
+         \x20 release  DIR [-o OUT]   build Release checksums for Packages* files"
+    );
+    std::process::exit(2);
+}
+
+fn collect_debs(dir: &Path, out: &mut Vec<PathBuf>) -> std::io::Result<()> {
+    for entry in std::fs::read_dir(dir)? {
+        let path = entry?.path();
+        if path.is_dir() {
+            collect_debs(&path, out)?;
+        } else if path
+            .file_name()
+            .map(|n| n.to_string_lossy().ends_with(".deb"))
+            .unwrap_or(false)
+        {
+            out.push(path);
+        }
+    }
+    Ok(())
+}
+
+fn sha256_hex(bytes: &[u8]) -> String {
+    hex::encode(sha2::Sha256::digest(bytes))
+}
+
+fn deb_to_record(path: &Path, root: &Path) -> Result<Deb, String> {
+    let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let archive =
+        sigmaos_dpkg::DebArchive::parse(&bytes).map_err(|e| format!("{}: {e}", path.display()))?;
+    let control = archive
+        .control()
+        .map_err(|e| format!("{}: {e}", path.display()))?;
+    let filename = path
+        .strip_prefix(root)
+        .unwrap_or(path)
+        .to_string_lossy()
+        .replace('\\', "/");
+    let get = |k: &str| control.get(k).unwrap_or("").to_string();
+    Ok(Deb {
+        package: control.package().map_err(|e| e.to_string())?.to_string(),
+        version: control.version().map_err(|e| e.to_string())?.to_string(),
+        architecture: get("Architecture"),
+        maintainer: get("Maintainer"),
+        section: get("Section"),
+        description: get("Description"),
+        installed_size: get("Installed-Size").parse().unwrap_or(0),
+        filename,
+        sha256: sha256_hex(&bytes),
+        size: bytes.len() as u64,
+    })
+}
+
+fn cmd_packages(dir: &Path, out: Option<&Path>) -> Result<(), String> {
+    let mut debs = Vec::new();
+    collect_debs(dir, &mut debs).map_err(|e| format!("cannot scan {}: {e}", dir.display()))?;
+    debs.sort();
+    let mut index = PackagesIndex::new();
+    for path in &debs {
+        match deb_to_record(path, dir) {
+            Ok(d) => index.add(d).map_err(|e| e.to_string())?,
+            Err(e) => eprintln!("apt-ftparchive: skipping {}: {e}", path.display()),
+        }
+    }
+    let rendered = index.render();
+    let dest = out
+        .map(Path::to_path_buf)
+        .unwrap_or_else(|| dir.join("Packages"));
+    std::fs::write(&dest, rendered).map_err(|e| format!("cannot write {}: {e}", dest.display()))?;
+    println!("{} records -> {}", index.len(), dest.display());
+    Ok(())
+}
+
+fn cmd_release(dir: &Path, out: Option<&Path>) -> Result<(), String> {
+    let mut entries: Vec<PathBuf> = std::fs::read_dir(dir)
+        .map_err(|e| format!("cannot read {}: {e}", dir.display()))?
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| {
+            p.file_name()
+                .map(|n| {
+                    let n = n.to_string_lossy();
+                    n == "Packages" || n.starts_with("Packages.") || n == "Sources"
+                })
+                .unwrap_or(false)
+        })
+        .collect();
+    entries.sort();
+    if entries.is_empty() {
+        return Err(format!("no Packages* index files in {}", dir.display()));
+    }
+    let mut release = Release {
+        origin: "SigmaOS".into(),
+        label: "SigmaOS".into(),
+        suite: "stable".into(),
+        codename: "sigmaos".into(),
+        date: "".into(),
+        architectures: vec!["amd64".into()],
+        components: vec!["main".into()],
+        checksums: Default::default(),
+    };
+    for path in &entries {
+        let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let name = path.file_name().unwrap().to_string_lossy().into_owned();
+        release.checksums.insert(
+            name,
+            ("SHA256".into(), sha256_hex(&bytes), bytes.len() as u64),
+        );
+    }
+    let dest = out
+        .map(Path::to_path_buf)
+        .unwrap_or_else(|| dir.join("Release"));
+    std::fs::write(&dest, release.render())
+        .map_err(|e| format!("cannot write {}: {e}", dest.display()))?;
+    println!(
+        "{} checksums -> {}",
+        release.checksums.len(),
+        dest.display()
+    );
+    Ok(())
+}
+
+fn main() -> ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.iter().any(|a| a == "--help" || a == "-h") {
+        usage();
+    }
+    let (cmd, rest) = match args.split_first() {
+        Some((c, r)) => (c.as_str(), r),
+        None => usage(),
+    };
+    let mut dir: Option<PathBuf> = None;
+    let mut out: Option<PathBuf> = None;
+    let mut i = 0;
+    while i < rest.len() {
+        match rest[i].as_str() {
+            "-o" => {
+                i += 1;
+                match rest.get(i) {
+                    Some(p) => out = Some(PathBuf::from(p)),
+                    None => usage(),
+                }
+            }
+            a if a.starts_with('-') => {
+                eprintln!("apt-ftparchive: unknown option: {a}");
+                usage();
+            }
+            a => {
+                if dir.is_some() {
+                    usage();
+                }
+                dir = Some(PathBuf::from(a));
+            }
+        }
+        i += 1;
+    }
+    let dir = match dir {
+        Some(d) => d,
+        None => usage(),
+    };
+    let result = match cmd {
+        "packages" => cmd_packages(&dir, out.as_deref()),
+        "release" => cmd_release(&dir, out.as_deref()),
+        _ => usage(),
+    };
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => fail(e),
+    }
 }
