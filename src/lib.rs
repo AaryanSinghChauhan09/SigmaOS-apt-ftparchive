@@ -1,6 +1,6 @@
 //! SigmaOS-apt-ftparchive — Debian Packages/Release index generator.
 //!
-//! Inspired by Debian's `apt-ftparchive`: builds the `Packages` and `Release`
+//! SigmaOS-native component's `apt-ftparchive`: builds the `Packages` and `Release`
 //! index files an archive serves to apt. Given package metadata it emits
 //! deterministic, sorted deb822 `Packages` stanzas plus a `Release` summary
 //! (origin, label, date, MD5/SHA checksums of the index files).
