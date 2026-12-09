@@ -8,10 +8,10 @@ state. Regenerate rather than hand-editing; per-repo truth lives in
 
 - **Component:** SigmaOS-apt-ftparchive
 - **Description:** Debian Packages/Release index generator: sorted deb822 stanzas + Release checksums (apt-ftparchive-inspired).
-- **Implementation:** Rust crate — 2 source file(s), ~508 LOC
+- **Implementation:** Rust crate — 2 source file(s), ~640 LOC
 - **Language:** rust · **Maturity:** Implemented
 - **Tests:** `tests/` present · **CI workflows:** 2
-- **Last commit:** docs: add AI-AGENT-STATUS.md (generated component status + agent rules) (9 hours ago)
+- **Last commit:** apt-ftparchive: Debian version sort + fix Release checksum format (2 hours ago)
 - **Working tree:** clean
 
 ## Connection status
