@@ -101,6 +101,112 @@ impl Deb {
     }
 }
 
+/// Order value for a non-digit, non-'~' byte per dpkg verrevcmp:
+/// letters keep their byte value; punctuation sorts after letters.
+fn char_order(c: u8) -> i32 {
+    if c.is_ascii_alphabetic() {
+        c as i32
+    } else {
+        c as i32 + 256
+    }
+}
+
+/// Compare upstream/revision strings per deb-version(7) — digit runs
+/// numeric, '~' before everything, letters before punctuation.
+fn verrevcmp(a: &str, b: &str) -> std::cmp::Ordering {
+    use std::cmp::Ordering;
+    let (mut ai, mut bi) = (0usize, 0usize);
+    let (ab, bb) = (a.as_bytes(), b.as_bytes());
+    loop {
+        match (ai < ab.len(), bi < bb.len()) {
+            (false, false) => return Ordering::Equal,
+            (false, true) => {
+                return if bb[bi] == b'~' {
+                    Ordering::Greater
+                } else {
+                    Ordering::Less
+                }
+            }
+            (true, false) => {
+                return if ab[ai] == b'~' {
+                    Ordering::Less
+                } else {
+                    Ordering::Greater
+                }
+            }
+            (true, true) => {}
+        }
+        let (ac, bc) = (ab[ai], bb[bi]);
+        match (ac.is_ascii_digit(), bc.is_ascii_digit()) {
+            (true, true) => {
+                let (as_, bs) = (ai, bi);
+                while ai < ab.len() && ab[ai].is_ascii_digit() {
+                    ai += 1;
+                }
+                while bi < bb.len() && bb[bi].is_ascii_digit() {
+                    bi += 1;
+                }
+                let at = a[as_..ai].trim_start_matches('0');
+                let bt = b[bs..bi].trim_start_matches('0');
+                match at.len().cmp(&bt.len()).then_with(|| at.cmp(bt)) {
+                    Ordering::Equal => {}
+                    ord => return ord,
+                }
+            }
+            (true, false) => {
+                return if bc == b'~' {
+                    Ordering::Greater
+                } else {
+                    Ordering::Less
+                };
+            }
+            (false, true) => {
+                return if ac == b'~' {
+                    Ordering::Less
+                } else {
+                    Ordering::Greater
+                };
+            }
+            (false, false) => {
+                let ord = match (ac == b'~', bc == b'~') {
+                    (true, true) => Ordering::Equal,
+                    (true, false) => Ordering::Less,
+                    (false, true) => Ordering::Greater,
+                    (false, false) => char_order(ac).cmp(&char_order(bc)),
+                };
+                if ord != Ordering::Equal {
+                    return ord;
+                }
+                ai += 1;
+                bi += 1;
+            }
+        }
+    }
+}
+
+/// Debian version comparison: `[epoch:]upstream[-revision]`.
+fn deb_version_cmp(a: &str, b: &str) -> std::cmp::Ordering {
+    fn split_epoch(v: &str) -> (u64, &str) {
+        match v.split_once(':') {
+            Some((e, r)) => (e.parse().unwrap_or(0), r),
+            None => (0, v),
+        }
+    }
+    fn split_rev(v: &str) -> (&str, &str) {
+        match v.rfind('-') {
+            Some(i) => (&v[..i], &v[i + 1..]),
+            None => (v, ""),
+        }
+    }
+    let (ea, ra) = split_epoch(a);
+    let (eb, rb) = split_epoch(b);
+    ea.cmp(&eb).then_with(|| {
+        let (ua, da) = split_rev(ra);
+        let (ub, db) = split_rev(rb);
+        verrevcmp(ua, ub).then_with(|| verrevcmp(da, db))
+    })
+}
+
 /// A `Packages` index: sorted set of package records.
 #[derive(Debug, Default)]
 pub struct PackagesIndex {
@@ -134,7 +240,7 @@ impl PackagesIndex {
         sorted.sort_by(|a, b| {
             a.package
                 .cmp(&b.package)
-                .then_with(|| a.version.cmp(&b.version))
+                .then_with(|| deb_version_cmp(&a.version, &b.version))
         });
         let mut out = String::new();
         for (i, d) in sorted.iter().enumerate() {
@@ -222,8 +328,9 @@ impl Release {
             }
             for (algo, entries) in by_algo {
                 s.push_str(&format!("{}:\n", algo.to_uppercase()));
+                // Release format: " <hash> <size> <filename>"
                 for (fname, hex, size) in entries {
-                    s.push_str(&format!(" {:64} {:16x} {}\n", fname, size, hex));
+                    s.push_str(&format!(" {} {} {}\n", hex, size, fname));
                 }
             }
         }
@@ -307,5 +414,30 @@ mod tests {
         assert!(out.contains("Architectures: amd64 arm64"));
         assert!(out.contains("SHA256:"));
         assert!(out.contains("Packages.gz"));
+        // checksum line must be "<hash> <size> <filename>" per Release format
+        let line = out.lines().find(|l| l.contains("Packages.gz")).unwrap();
+        let parts: Vec<&str> = line.split_whitespace().collect();
+        assert_eq!(parts.len(), 3);
+        assert_eq!(parts[0], "cd".repeat(32));
+        assert_eq!(parts[1], "999");
+        assert_eq!(parts[2], "Packages.gz");
+    }
+
+    #[test]
+    fn versions_sort_debian_order() {
+        // Arrange — '1.10' vs '1.9': lexicographic order is wrong
+        let mut idx = PackagesIndex::new();
+        idx.add(deb("p", "1.10")).unwrap();
+        idx.add(deb("p", "1.9")).unwrap();
+        idx.add(deb("p", "1.0~rc1")).unwrap();
+        // Act
+        let out = idx.render();
+        // Assert — Debian order: 1.0~rc1 < 1.9 < 1.10
+        let vers: Vec<&str> = out
+            .lines()
+            .filter(|l| l.starts_with("Version:"))
+            .map(|l| l[8..].trim())
+            .collect();
+        assert_eq!(vers, vec!["1.0~rc1", "1.9", "1.10"]);
     }
 }
