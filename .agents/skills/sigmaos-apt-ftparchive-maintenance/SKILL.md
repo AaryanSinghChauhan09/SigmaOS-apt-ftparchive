@@ -14,7 +14,7 @@ Use this skill whenever modifying `SigmaOS-apt-ftparchive` code, manifests, test
 - **Rust Safety Guard (`#![forbid(unsafe_code)]`):** Yes
 - **Provides:** `component`
 - **Depends On:** None declared
-- **Test Evidence:** Compiles and passes AAA unit tests
+- **Test Evidence:** Compiles and passes AAA unit tests; `tests/build-deb.sh` green — installs as `/usr/bin/sigmaos-apt-ftparchive` (never `/usr/bin/apt-ftparchive`, apt-utils collision)
 - **Next Milestone:** Hardware and runtime integration
 
 ## 2. Source of Truth
