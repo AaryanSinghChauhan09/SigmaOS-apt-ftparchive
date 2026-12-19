@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#![forbid(unsafe_code)]
 //! SigmaOS-apt-ftparchive — build APT `Packages`/`Release` indexes.
 //!
 //! `packages DIR [-o OUT]` scans DIR recursively for `*.deb` files,
