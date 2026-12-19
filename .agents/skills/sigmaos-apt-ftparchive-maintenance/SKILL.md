@@ -1,6 +1,6 @@
 ---
 name: sigmaos-apt-ftparchive-maintenance
-description: Maintain SigmaOS-apt-ftparchive (system): Debian Packages/Release index generator: sorted deb822 stanzas + Release checksums (apt-ftparchive-inspired).
+description: "Maintain SigmaOS-apt-ftparchive (system): Debian Packages/Release index generator: sorted deb822 stanzas + Release checksums (apt-ftparchive-inspired)."
 ---
 
 # SigmaOS-apt-ftparchive Maintenance & Parity Skill
