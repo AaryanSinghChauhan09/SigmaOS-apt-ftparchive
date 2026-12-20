@@ -1,10 +1,34 @@
 # SigmaOS-apt-ftparchive
 
-No GitHub description is set; component scope remains unclassified.
+`apt-ftparchive`-inspired Debian repository index generator for SigmaOS —
+builds `Packages` indices from `.deb` files and `Release` checksum files,
+with sorted deb822 stanzas and dpkg version ordering.
 
 - **Category:** Package Management
 - **Engine:** package_manager
 - **Language:** Rust
+
+## Usage
+
+```sh
+apt-ftparchive packages DIR [-o OUT]   # build Packages index from *.deb files
+apt-ftparchive release  DIR [-o OUT]   # build Release checksums for Packages* files
+```
+
+`packages` walks `DIR` recursively for `*.deb` files, extracts each
+package's control fields, sorts stanzas by package name then dpkg
+version order, and writes a `Packages` index. `release` scans the
+directory for `Packages*`/`Sources` index files and emits a `Release`
+file with a `SHA256` checksum section (plus `Origin`/`Label`/`Suite`/
+`Codename`/`Architectures`/`Components` headers) — the metadata
+`apt-get update` verifies before trusting an archive.
+
+## Library
+
+`src/lib.rs` exposes the index model (`Deb`, stanza rendering,
+`deb_version_cmp` — the dpkg epoch/upstream/revision comparator, kept
+consistent with `SigmaOS-reprepro` and `SigmaOS-changelog`) for reuse
+by other SigmaOS packaging components.
 
 ## Packaging
 
@@ -21,6 +45,21 @@ installs as `/usr/bin/sigmaos-apt-ftparchive` — deliberately **not**
 ```sh
 cargo build
 cargo test
+cargo clippy -- -D warnings
+cargo fmt --check
 ```
 
-Part of the SigmaOS multi-repository component ecosystem.
+Tests follow AAA pattern; index output is verified against the
+deb822/Release format contract.
+
+## Debian-track readiness
+
+Ships as `sigmaos-apt-ftparchive` in the `trixie-sigmaos` apt overlay —
+open release gates (signed publish, HTTPS hosting, installed-system
+verification) are tracked in `STATUS.md` "Debian-track readiness".
+
+## See Also
+
+- [SigmaOS-reprepro](https://github.com/AaryanSinghChauhan09/SigmaOS-reprepro) — full archive manager (pool/dists/indices)
+- [SigmaOS-pkgs-deb](https://github.com/AaryanSinghChauhan09/SigmaOS-pkgs-deb) — overlay publish pipeline
+- [SigmaOS-dpkg-deb](https://github.com/AaryanSinghChauhan09/SigmaOS-dpkg-deb) — `.deb` archive build/inspect
