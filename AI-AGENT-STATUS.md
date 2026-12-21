@@ -8,16 +8,16 @@ state. Regenerate rather than hand-editing; per-repo truth lives in
 
 - **Component:** SigmaOS-apt-ftparchive
 - **Description:** Debian Packages/Release index generator: sorted deb822 stanzas + Release checksums (apt-ftparchive-inspired).
-- **Implementation:** Rust crate — 2 source file(s), ~651 LOC
+- **Implementation:** Rust — 3 source file(s), ~732 LOC + 3 shell script(s), ~208 LOC
 - **Language:** rust · **Maturity:** Implemented
 - **Tests:** `tests/` present · **CI workflows:** 2
-- **Last commit:** docs: real README + wiki for apt-ftparchive (was placeholder) (2026-12-20)
+- **Last commit:** docs(skill): fill maintenance status fields (2026-12-21)
 - **Working tree:** clean
 
 ## Connection status
 
 - **Origin:** https://github.com/AaryanSinghChauhan09/SigmaOS-apt-ftparchive.git
-- **Unpushed commits:** 3
+- **Unpushed commits:** 0
 - **Registry:** declared in COMPONENTS.toml
 - **Interconnect:** `tools-sigmaos.sh` present
 - **Provides:** component
