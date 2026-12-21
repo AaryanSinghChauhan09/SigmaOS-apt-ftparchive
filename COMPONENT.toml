@@ -7,7 +7,7 @@ description = "Debian Packages/Release index generator: sorted deb822 stanzas + 
 upstream = []
 
 [contract]
-provides = ["component"]
+provides = ["apt-ftparchive", "sigmaos-apt-ftparchive"]
 depends_on = []
 
 [maturity]
