@@ -8,10 +8,10 @@ state. Regenerate rather than hand-editing; per-repo truth lives in
 
 - **Component:** SigmaOS-apt-ftparchive
 - **Description:** Debian Packages/Release index generator: sorted deb822 stanzas + Release checksums (apt-ftparchive-inspired).
-- **Implementation:** Rust — 3 source file(s), ~732 LOC + 3 shell script(s), ~208 LOC
+- **Implementation:** Rust — 3 source file(s), ~732 LOC + 3 shell script(s), ~209 LOC
 - **Language:** rust · **Maturity:** Implemented
 - **Tests:** `tests/` present · **CI workflows:** 2
-- **Last commit:** docs: fix See Also links to match link targets and add descriptions (2026-12-22)
+- **Last commit:** fix: define root before repo_of so check resolves deps under set -u (2026-12-22)
 - **Working tree:** clean
 
 ## Connection status
