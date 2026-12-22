@@ -4,7 +4,7 @@ Debian Packages/Release index generator: sorted deb822 stanzas + Release checksu
 
 ## Component contract
 
-- **Provides:** component
+- **Provides:** `apt-ftparchive`, `sigmaos-apt-ftparchive`
 - **Maturity:** Implemented
 - **Language:** rust
 
