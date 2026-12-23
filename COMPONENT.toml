@@ -4,6 +4,7 @@ tier = 2
 stability = "beta"
 language = "rust"
 description = "Debian Packages/Release index generator: sorted deb822 stanzas + Release checksums (apt-ftparchive-inspired)."
+license = "GPL-3.0-or-later"
 upstream = []
 
 [contract]
