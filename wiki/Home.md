@@ -57,6 +57,13 @@ bash tests/build-deb.sh
   extend fixtures in `tests/` when touching the renderer.
 - Keep `COMPONENT.toml` `next_milestone` and `STATUS.md` truthful.
 
+## Maintenance & R&D (Debian-like stability)
+
+- Track Debian `apt-ftparchive` stable releases and backport safe index generation semantics compatible with SigmaOS identity.
+- Maintain a compatibility matrix: every index stanza/field vs. Debian reference behavior, with checksum algorithm fidelity notes.
+- Regression watch: run index-generation tests on every Debian point release in CI; record results in `wiki/Regression-matrix.md`.
+- Research: reproducible Packages/Release indices (deterministic stanza ordering, `SOURCE_DATE_EPOCH`) for bit-identical repository metadata.
+
 ## See Also
 
 - [SigmaOS-reprepro](https://github.com/AaryanSinghChauhan09/SigmaOS-reprepro) — full archive manager (pool/dists/indices)
