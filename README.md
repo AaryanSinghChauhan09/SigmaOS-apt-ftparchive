@@ -58,6 +58,12 @@ Ships as `sigmaos-apt-ftparchive` in the `trixie-sigmaos` apt overlay —
 open release gates (signed publish, HTTPS hosting, installed-system
 verification) are tracked in `STATUS.md` "Debian-track readiness".
 
+## What's next
+
+- Declared next milestone: Hardware and runtime integration
+- Harden edge cases, extend differential tests against the reference behavior, and wire the component into the ISO image / dependent suites.
+- Agent entry points: `AGENTS.md` (rules), `STATUS.md` (current state + fleet connections), `COMPONENT.toml` (contract), `wiki/` (full docs).
+
 ## See Also
 
 - [SigmaOS-reprepro](https://github.com/AaryanSinghChauhan09/SigmaOS-reprepro) — full archive manager (pool/dists/indices) — reprepro-compatible Debian archive manager: reprepro.conf parser (top-level fields, Update/Pull stanzas), pool/first-letter layout, dists/ index paths, Release header model, includedeb/includedsc/includechanges pool copy + conf/override component resolution + Packages/Sources/Contents/Release index + pdiff regeneration + by-hash index copies (Packages + Release level) + GPG InRelease/Release.gpg signing (apt signed-by verified)
