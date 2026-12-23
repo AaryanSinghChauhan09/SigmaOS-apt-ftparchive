@@ -84,6 +84,17 @@ systems:
    current as Debian point releases land; bump `COMPONENT.toml`
    `next_milestone` when a gate flips.
 
+### Maintenance & R&D (Debian-like stability)
+
+- Track Debian `apt-ftparchive` stable releases and backport safe index
+  generation semantics compatible with SigmaOS identity.
+- Maintain a compatibility matrix: every index stanza/field vs. Debian
+  reference behavior, with checksum algorithm fidelity notes.
+- Regression watch: run index-generation tests on every Debian point release
+  in CI; record results in `wiki/Regression-matrix.md`.
+- Research: reproducible Packages/Release indices (deterministic stanza
+  ordering, `SOURCE_DATE_EPOCH`) for bit-identical repository metadata.
+
 <!-- sigmaos-whats-next:begin -->
 
 ## What's next
