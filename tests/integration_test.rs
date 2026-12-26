@@ -79,3 +79,50 @@ fn cli_missing_command_exits_with_code_2() {
     // Assert
     assert_eq!(out.status.code(), Some(2));
 }
+
+#[test]
+fn cli_release_overrides_json_dry_run_and_version_aaa() {
+    // Arrange
+    let bin = env!("CARGO_BIN_EXE_apt-ftparchive");
+    let dir = temp_dir("opts");
+    std::fs::write(dir.join("Packages"), "").unwrap();
+
+    // Act
+    let ver = Command::new(bin).arg("--version").output().unwrap();
+    let dry = Command::new(bin)
+        .args([
+            "release",
+            dir.to_str().unwrap(),
+            "--suite",
+            "trixie-sigmaos",
+            "--codename",
+            "trixie-sigmaos",
+            "--dry-run",
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    assert!(dry.status.success());
+    assert!(String::from_utf8_lossy(&dry.stdout).contains("\"dry_run\":true"));
+    assert!(!dir.join("Release").exists());
+    let rel = Command::new(bin)
+        .args([
+            "release",
+            dir.to_str().unwrap(),
+            "--suite",
+            "trixie-sigmaos",
+            "--codename",
+            "trixie-sigmaos",
+            "--json",
+        ])
+        .output()
+        .unwrap();
+
+    // Assert
+    assert!(ver.status.success());
+    assert!(String::from_utf8_lossy(&ver.stdout).contains("sigmaos-apt-ftparchive"));
+    assert!(rel.status.success());
+    let release_txt = std::fs::read_to_string(dir.join("Release")).unwrap();
+    assert!(release_txt.contains("Suite: trixie-sigmaos"));
+    let _ = std::fs::remove_dir_all(&dir);
+}

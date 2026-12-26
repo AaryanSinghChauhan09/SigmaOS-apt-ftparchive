@@ -1,15 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #![forbid(unsafe_code)]
 //! SigmaOS-apt-ftparchive — build APT `Packages`/`Release` indexes.
-//!
-//! `packages DIR [-o OUT]` scans DIR recursively for `*.deb` files,
-//! reads each control stanza via sigmaos-dpkg, and emits a sorted
-//! deb822 `Packages` index (default: DIR/Packages).
-//!
-//! `release DIR [-o OUT]` checksums every `Packages*` file in DIR
-//! (top level) and emits a `Release` file (default: DIR/Release).
-//! Origin/label/suite/codename default to `SigmaOS`/`SigmaOS`/`stable`/
-//! `sigmaos` and can be overridden with flags.
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -22,11 +13,15 @@ fn fail(msg: impl std::fmt::Display) -> ExitCode {
     ExitCode::FAILURE
 }
 
-const USAGE: &str = "usage: apt-ftparchive <command>\n\
+const USAGE: &str = "usage: apt-ftparchive <command> [options]\n\
          \n\
          commands:\n\
-         \x20 packages DIR [-o OUT]   build Packages index from *.deb files\n\
-         \x20 release  DIR [-o OUT]   build Release checksums for Packages* files";
+         \x20 packages DIR [-o OUT] [--json] [--dry-run]   build Packages index from *.deb files\n\
+         \x20 release  DIR [-o OUT] [--origin O] [--label L] [--suite S] [--codename C] [--arch A] [--component K] [--json] [--dry-run]\n\
+         \n\
+         options:\n\
+         \x20 --version, -V   print version\n\
+         \x20 --help, -h      this help";
 
 fn usage() -> ! {
     eprintln!("{USAGE}");
@@ -36,6 +31,33 @@ fn usage() -> ! {
 fn help() -> ! {
     println!("{USAGE}");
     std::process::exit(0);
+}
+
+#[derive(Clone)]
+struct ReleaseOpts {
+    origin: String,
+    label: String,
+    suite: String,
+    codename: String,
+    architectures: Vec<String>,
+    components: Vec<String>,
+    json: bool,
+    dry_run: bool,
+}
+
+impl Default for ReleaseOpts {
+    fn default() -> Self {
+        Self {
+            origin: "SigmaOS".into(),
+            label: "SigmaOS".into(),
+            suite: "trixie".into(),
+            codename: "trixie".into(),
+            architectures: vec!["amd64".into()],
+            components: vec!["main".into()],
+            json: false,
+            dry_run: false,
+        }
+    }
 }
 
 fn collect_debs(dir: &Path, out: &mut Vec<PathBuf>) -> std::io::Result<()> {
@@ -56,6 +78,10 @@ fn collect_debs(dir: &Path, out: &mut Vec<PathBuf>) -> std::io::Result<()> {
 
 fn sha256_hex(bytes: &[u8]) -> String {
     hex::encode(sha2::Sha256::digest(bytes))
+}
+
+fn json_esc(s: &str) -> String {
+    s.replace('\\', "\\\\").replace('"', "\\\"")
 }
 
 fn deb_to_record(path: &Path, root: &Path) -> Result<Deb, String> {
@@ -85,7 +111,7 @@ fn deb_to_record(path: &Path, root: &Path) -> Result<Deb, String> {
     })
 }
 
-fn cmd_packages(dir: &Path, out: Option<&Path>) -> Result<(), String> {
+fn cmd_packages(dir: &Path, out: Option<&Path>, json: bool, dry_run: bool) -> Result<(), String> {
     let mut debs = Vec::new();
     collect_debs(dir, &mut debs).map_err(|e| format!("cannot scan {}: {e}", dir.display()))?;
     debs.sort();
@@ -96,16 +122,30 @@ fn cmd_packages(dir: &Path, out: Option<&Path>) -> Result<(), String> {
             Err(e) => eprintln!("apt-ftparchive: skipping {}: {e}", path.display()),
         }
     }
-    let rendered = index.render();
     let dest = out
         .map(Path::to_path_buf)
         .unwrap_or_else(|| dir.join("Packages"));
-    std::fs::write(&dest, rendered).map_err(|e| format!("cannot write {}: {e}", dest.display()))?;
-    println!("{} records -> {}", index.len(), dest.display());
+    if !dry_run {
+        let rendered = index.render();
+        std::fs::write(&dest, rendered)
+            .map_err(|e| format!("cannot write {}: {e}", dest.display()))?;
+    }
+    if json {
+        println!(
+            "{{\"command\":\"packages\",\"records\":{},\"output\":\"{}\",\"dry_run\":{}}}",
+            index.len(),
+            json_esc(&dest.display().to_string()),
+            dry_run
+        );
+    } else if dry_run {
+        println!("dry-run: {} records -> {}", index.len(), dest.display());
+    } else {
+        println!("{} records -> {}", index.len(), dest.display());
+    }
     Ok(())
 }
 
-fn cmd_release(dir: &Path, out: Option<&Path>) -> Result<(), String> {
+fn cmd_release(dir: &Path, out: Option<&Path>, opts: &ReleaseOpts) -> Result<(), String> {
     let mut entries: Vec<PathBuf> = std::fs::read_dir(dir)
         .map_err(|e| format!("cannot read {}: {e}", dir.display()))?
         .flatten()
@@ -124,13 +164,13 @@ fn cmd_release(dir: &Path, out: Option<&Path>) -> Result<(), String> {
         return Err(format!("no Packages* index files in {}", dir.display()));
     }
     let mut release = Release {
-        origin: "SigmaOS".into(),
-        label: "SigmaOS".into(),
-        suite: "stable".into(),
-        codename: "sigmaos".into(),
+        origin: opts.origin.clone(),
+        label: opts.label.clone(),
+        suite: opts.suite.clone(),
+        codename: opts.codename.clone(),
         date: "".into(),
-        architectures: vec!["amd64".into()],
-        components: vec!["main".into()],
+        architectures: opts.architectures.clone(),
+        components: opts.components.clone(),
         checksums: Default::default(),
     };
     for path in &entries {
@@ -144,13 +184,32 @@ fn cmd_release(dir: &Path, out: Option<&Path>) -> Result<(), String> {
     let dest = out
         .map(Path::to_path_buf)
         .unwrap_or_else(|| dir.join("Release"));
-    std::fs::write(&dest, release.render())
-        .map_err(|e| format!("cannot write {}: {e}", dest.display()))?;
-    println!(
-        "{} checksums -> {}",
-        release.checksums.len(),
-        dest.display()
-    );
+    if !opts.dry_run {
+        std::fs::write(&dest, release.render())
+            .map_err(|e| format!("cannot write {}: {e}", dest.display()))?;
+    }
+    if opts.json {
+        println!(
+            "{{\"command\":\"release\",\"checksums\":{},\"suite\":\"{}\",\"codename\":\"{}\",\"output\":\"{}\",\"dry_run\":{}}}",
+            release.checksums.len(),
+            json_esc(&opts.suite),
+            json_esc(&opts.codename),
+            json_esc(&dest.display().to_string()),
+            opts.dry_run
+        );
+    } else if opts.dry_run {
+        println!(
+            "dry-run: {} checksums -> {}",
+            release.checksums.len(),
+            dest.display()
+        );
+    } else {
+        println!(
+            "{} checksums -> {}",
+            release.checksums.len(),
+            dest.display()
+        );
+    }
     Ok(())
 }
 
@@ -159,12 +218,21 @@ fn main() -> ExitCode {
     if args.iter().any(|a| a == "--help" || a == "-h") {
         help();
     }
+    if args.iter().any(|a| a == "--version" || a == "-V") {
+        println!("sigmaos-apt-ftparchive {}", env!("CARGO_PKG_VERSION"));
+        return ExitCode::SUCCESS;
+    }
+
     let (cmd, rest) = match args.split_first() {
         Some((c, r)) => (c.as_str(), r),
         None => usage(),
     };
     let mut dir: Option<PathBuf> = None;
     let mut out: Option<PathBuf> = None;
+    let mut opts = ReleaseOpts::default();
+    let mut custom_arches = Vec::new();
+    let mut custom_comps = Vec::new();
+
     let mut i = 0;
     while i < rest.len() {
         match rest[i].as_str() {
@@ -175,6 +243,32 @@ fn main() -> ExitCode {
                     None => usage(),
                 }
             }
+            "--origin" => {
+                i += 1;
+                opts.origin = rest.get(i).cloned().unwrap_or_else(|| usage());
+            }
+            "--label" => {
+                i += 1;
+                opts.label = rest.get(i).cloned().unwrap_or_else(|| usage());
+            }
+            "--suite" => {
+                i += 1;
+                opts.suite = rest.get(i).cloned().unwrap_or_else(|| usage());
+            }
+            "--codename" => {
+                i += 1;
+                opts.codename = rest.get(i).cloned().unwrap_or_else(|| usage());
+            }
+            "--arch" => {
+                i += 1;
+                custom_arches.push(rest.get(i).cloned().unwrap_or_else(|| usage()));
+            }
+            "--component" => {
+                i += 1;
+                custom_comps.push(rest.get(i).cloned().unwrap_or_else(|| usage()));
+            }
+            "--json" => opts.json = true,
+            "--dry-run" => opts.dry_run = true,
             a if a.starts_with('-') => {
                 eprintln!("apt-ftparchive: unknown option: {a}");
                 usage();
@@ -188,13 +282,19 @@ fn main() -> ExitCode {
         }
         i += 1;
     }
+    if !custom_arches.is_empty() {
+        opts.architectures = custom_arches;
+    }
+    if !custom_comps.is_empty() {
+        opts.components = custom_comps;
+    }
     let dir = match dir {
         Some(d) => d,
         None => usage(),
     };
     let result = match cmd {
-        "packages" => cmd_packages(&dir, out.as_deref()),
-        "release" => cmd_release(&dir, out.as_deref()),
+        "packages" => cmd_packages(&dir, out.as_deref(), opts.json, opts.dry_run),
+        "release" => cmd_release(&dir, out.as_deref(), &opts),
         _ => usage(),
     };
     match result {
