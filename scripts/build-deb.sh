@@ -89,7 +89,7 @@ Section: utils
 Priority: optional
 Depends: libc6
 Description: Debian Packages/Release index generator: sorted deb822 stanzas + Release checksums (apt-ftparchive-inspired).
- Debian Packages/Release index generator: sorted deb822 stanzas + Release checksums (apt-ftparchive-inspired).
+ SigmaOS component: Debian Packages/Release index generator: sorted deb822 stanzas + Release checksums (apt-ftparchive-inspired).
 CTL
 
 PKG_DESC="$(sed -n 's/^Description: //p' "${STAGE}/DEBIAN/control" | head -1)"
