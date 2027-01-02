@@ -1,0 +1,1 @@
+**SigmaOS-apt-ftparchive** · [Repository](https://github.com/AaryanSinghChauhan09/SigmaOS-apt-ftparchive) · [Issues](https://github.com/AaryanSinghChauhan09/SigmaOS-apt-ftparchive/issues) · [SigmaOS Wiki](https://github.com/AaryanSinghChauhan09/SigmaOS/wiki)
