@@ -2,6 +2,7 @@
 
 - [Home](Home.md)
 - [apt-ftparchive_Wiki](apt-ftparchive_Wiki.md) — SigmaOS-apt-ftparchive Component Wiki
+- [Development-Plan](Development-Plan.md) — SigmaOS-apt-ftparchive — Development Plan
 - [Regression-matrix](Regression-matrix.md) — SigmaOS-SigmaOS-apt-ftparchive — Regression Matrix
 - [SIGMAOS-APT-FTPARCHIVE_Wiki](SIGMAOS-APT-FTPARCHIVE_Wiki.md) — SigmaOS-SigmaOS-apt-ftparchive Component Wiki
 
